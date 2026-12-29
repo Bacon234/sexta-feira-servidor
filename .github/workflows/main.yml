@@ -19,6 +19,15 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Baixar modelo de voz português (Vosk)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -L https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip -o model.zip
+          unzip -q model.zip -d app/src/main/assets
+          mv app/src/main/assets/vosk-model-small-pt-0.3 app/src/main/assets/model-pt
+          echo "sexta-feira-pt-0.3" > app/src/main/assets/model-pt/uuid
+          rm model.zip
+
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
