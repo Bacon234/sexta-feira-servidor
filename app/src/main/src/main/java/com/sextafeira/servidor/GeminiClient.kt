@@ -140,21 +140,4 @@ object GeminiClient {
                     history.add("user" to cleanMsg)
                     history.add("model" to reply)
                     if (history.size > 20) {
-                        history.subList(0, history.size - 20).clear()
-                    }
-                    saveHistory(historyFile)
-                    return reply
-                }
-
-                if (code == 429 || code == 503 || code == 500 || code == 404) {
-                    lastError = "Servidor do Gemini ocupado ($code). Tente novamente."
-                    continue
-                }
-                return "Erro na Gemini API ($code). Verifique sua chave."
-            } catch (_: Exception) {
-                lastError = "Tempo esgotado ao conectar com o Gemini. Tente novamente."
-            }
-        }
-        return lastError
-    }
-}
+                        history.subList(0
