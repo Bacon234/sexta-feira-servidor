@@ -144,9 +144,9 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         }
     }
 
-    private enum class Mode { WAITING_WAKE, LISTENING_COMMAND, PROCESSING }
+    private enum class Mode { WAITING_WAKE, LISTENING_COMMAND, PROCESSING, SPEAKING }
 
-    private var mode: Mode = Mode.WAITING_WAKE
+    @Volatile private var mode: Mode = Mode.WAITING_WAKE
     private var model: Model? = null
     private var speechService: SpeechService? = null
     private var localServer: LocalServer? = null
@@ -214,8 +214,7 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         if (intent?.action == ACTION_SPEAK) {
             val text = intent.getStringExtra(EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
-                speechService?.setPause(true)
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "typed_reply")
+                speakInterruptible(text, "typed_reply")
             }
             return START_STICKY
         }
@@ -284,13 +283,17 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         )
     }
 
+    private fun stopMic() {
+        speechService?.stop()
+        speechService?.shutdown()
+        speechService = null
+    }
+
     private fun startListeningMode(wakeMode: Boolean) {
         val loadedModel = model ?: return
         worker.execute {
             try {
-                speechService?.stop()
-                speechService?.shutdown()
-                speechService = null
+                stopMic()
 
                 if (wakeMode) {
                     mode = Mode.WAITING_WAKE
@@ -314,7 +317,35 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         }
     }
 
-    override fun onPartialResult(hypothesis: String?) {}
+    private fun speakInterruptible(text: String, utteranceId: String) {
+        worker.execute {
+            val loadedModel = model
+            mode = Mode.PROCESSING
+            try {
+                stopMic()
+                if (loadedModel != null && !text.lowercase(Locale.ROOT).contains("sexta")) {
+                    val rec = Recognizer(loadedModel, 16000.0f, WAKE_GRAMMAR)
+                    speechService = SpeechService(rec, 16000.0f)
+                    mode = Mode.SPEAKING
+                    speechService?.startListening(this)
+                }
+            } catch (_: Exception) {
+            }
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        }
+    }
+
+    private fun checkInterrupt(heard: String) {
+        val lower = heard.lowercase(Locale.ROOT)
+        if (!(lower.contains("sexta-feira") || lower.contains("sexta feira"))) return
+        mode = Mode.PROCESSING
+        tts?.stop()
+        startListeningMode(wakeMode = false)
+    }
+
+    override fun onPartialResult(hypothesis: String?) {
+        if (mode == Mode.SPEAKING) checkInterrupt(extractText(hypothesis, "partial"))
+    }
 
     override fun onResult(hypothesis: String?) {
         val spoken = extractText(hypothesis)
@@ -323,6 +354,7 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         when (mode) {
             Mode.WAITING_WAKE -> handleWakeCheck(spoken)
             Mode.LISTENING_COMMAND -> handleVoiceCommand(spoken)
+            Mode.SPEAKING -> checkInterrupt(spoken)
             Mode.PROCESSING -> Unit
         }
     }
@@ -339,10 +371,10 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         if (mode == Mode.LISTENING_COMMAND) startListeningMode(wakeMode = true)
     }
 
-    private fun extractText(hypothesis: String?): String {
+    private fun extractText(hypothesis: String?, key: String = "text"): String {
         if (hypothesis.isNullOrBlank()) return ""
         return try {
-            JSONObject(hypothesis).optString("text", "").trim()
+            JSONObject(hypothesis).optString(key, "").trim()
         } catch (_: Exception) {
             ""
         }
@@ -384,12 +416,14 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         updateNotification("Consultando Sexta-feira...")
 
         worker.execute {
+            val start = System.currentTimeMillis()
             val answer = askBrain(this, spoken)
+            val seconds = (System.currentTimeMillis() - start) / 1000
             if (answer.isNotBlank()) {
                 addMessage(false, answer)
-                setStatus("RESPONDENDO...")
+                setStatus("FALANDO (${seconds}s)")
                 updateNotification("Sexta-feira respondendo...")
-                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "gemini_reply")
+                speakInterruptible(answer, "gemini_reply")
             } else {
                 startListeningMode(wakeMode = true)
             }
@@ -406,8 +440,7 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         setStatus("PARADA")
         localServer?.stop()
         localServer = null
-        speechService?.stop()
-        speechService?.shutdown()
+        stopMic()
         model?.close()
         tts?.stop()
         tts?.shutdown()
