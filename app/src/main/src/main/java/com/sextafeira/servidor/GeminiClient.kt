@@ -2,18 +2,15 @@ package com.sextafeira.servidor
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
 object GeminiClient {
 
     private val MODELS = listOf(
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
         "gemini-flash-latest"
     )
 
@@ -42,12 +39,11 @@ object GeminiClient {
         }
     }
 
-    @Synchronized
     private fun saveHistory(file: File?) {
         if (file == null) return
         try {
             val arr = JSONArray()
-            for ((role, text) in history.takeLast(20)) {
+            for ((role, text) in history) {
                 arr.put(JSONObject().put("role", role).put("text", text))
             }
             file.writeText(arr.toString(), Charsets.UTF_8)
@@ -60,6 +56,10 @@ object GeminiClient {
         history.clear()
         file?.delete()
     }
+
+    private fun message(role: String, text: String) = JSONObject()
+        .put("role", role)
+        .put("parts", JSONArray().put(JSONObject().put("text", text)))
 
     @Synchronized
     fun ask(apiKey: String, userMessage: String, historyFile: File? = null): String {
@@ -78,25 +78,16 @@ object GeminiClient {
 
         val contents = JSONArray()
         for ((role, text) in history.takeLast(10)) {
-            contents.put(
-                JSONObject()
-                    .put("role", role)
-                    .put("parts", JSONArray().put(JSONObject().put("text", text)))
-            )
+            contents.put(message(role, text))
         }
-        contents.put(
-            JSONObject()
-                .put("role", "user")
-                .put("parts", JSONArray().put(JSONObject().put("text", cleanMsg)))
-        )
+        contents.put(message("user", cleanMsg))
 
         var lastError = "Tempo esgotado ao conectar com o Gemini. Tente novamente."
 
         for (model in MODELS) {
-            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-            val genConfig = JSONObject().put("maxOutputTokens", 300)
-            if (model == "gemini-2.5-flash") {
-                genConfig.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+            val genConfig = JSONObject().put("maxOutputTokens", 1024)
+            if (model.startsWith("gemini-3")) {
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
             }
 
             val payload = JSONObject()
@@ -108,6 +99,7 @@ object GeminiClient {
                 .put("generationConfig", genConfig)
 
             try {
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 10000
@@ -117,27 +109,49 @@ object GeminiClient {
                     setRequestProperty("x-goog-api-key", cleanKey)
                 }
 
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
 
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val body = if (stream != null) {
-                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-                } else ""
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
                 conn.disconnect()
 
                 if (code in 200..299) {
-                    val json = JSONObject(body)
-                    val reply = json.getJSONArray("candidates")
+                    val parts = JSONObject(body).getJSONArray("candidates")
                         .getJSONObject(0)
                         .getJSONObject("content")
                         .getJSONArray("parts")
-                        .getJSONObject(0)
-                        .getString("text")
+
+                    val reply = (0 until parts.length())
+                        .map { parts.getJSONObject(it) }
+                        .filter { !it.optBoolean("thought") }
+                        .joinToString("") { it.optString("text") }
                         .replace("*", "")
                         .trim()
 
+                    if (reply.isEmpty()) {
+                        lastError = "Rocha, o Gemini respondeu vazio. Tente novamente."
+                        continue
+                    }
+
                     history.add("user" to cleanMsg)
                     history.add("model" to reply)
-                    if (history.size > 20) {
-                        history.subList(0
+                    while (history.size > 20) history.removeAt(0)
+                    saveHistory(historyFile)
+                    return reply
+                }
+
+                lastError = when (code) {
+                    401, 403 -> "Rocha, a chave da Gemini API foi recusada."
+                    429 -> "Rocha, o limite gratuito foi atingido. Aguarde um pouco."
+                    else -> "Rocha, o Gemini retornou o erro $code."
+                }
+                if (code == 401) break
+            } catch (_: Exception) {
+                lastError = "Rocha, falha de conexão com o Gemini."
+            }
+        }
+
+        return lastError
+    }
+}
