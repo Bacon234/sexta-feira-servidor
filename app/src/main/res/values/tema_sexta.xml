@@ -1,0 +1,8 @@
+<resources>
+    <color name="fundo_hud">#060B17</color>
+    <style name="TemaSexta" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/fundo_hud</item>
+        <item name="android:statusBarColor">@color/fundo_hud</item>
+        <item name="android:navigationBarColor">@color/fundo_hud</item>
+    </style>
+</resources>
