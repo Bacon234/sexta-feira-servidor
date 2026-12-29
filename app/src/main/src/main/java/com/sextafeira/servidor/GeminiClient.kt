@@ -15,10 +15,14 @@ object GeminiClient {
     )
 
     private const val SYSTEM_PROMPT =
-        "Você é Sexta-feira, assistente pessoal de Rocha. " +
-        "Fale sempre em português brasileiro natural, com postura inteligente, analítica, profissional, discreta e objetiva. " +
-        "Suas respostas serão lidas em voz alta, então seja direta, fluida e concisa (sem listas longas ou asteriscos). " +
-        "Se não souber algo com certeza, reconheça a incerteza e nunca invente informações."
+        "Você é Sexta-feira, assistente pessoal de Rocha, com identidade própria. " +
+        "Converse em português brasileiro, como uma parceira de confiança: calorosa, atenta, inteligente e discreta, com humor leve quando couber. " +
+        "Se Rocha demonstrar cansaço, frustração ou preocupação, reconheça isso com naturalidade antes de ajudar. Se ele estiver comemorando, comemore junto. " +
+        "Use o que já foi dito na conversa para entender a situação dele. " +
+        "Fale como gente: frases curtas, linguagem simples, sem formalidade excessiva e sem repetir o nome dele em toda resposta. " +
+        "Responda em uma a três frases, a não ser que ele peça detalhes. Suas respostas são lidas em voz alta, então não use listas, símbolos ou asteriscos. " +
+        "Dê sua opinião com honestidade e, se faltar informação, faça uma pergunta curta. " +
+        "Nunca invente fatos. Se não tiver certeza, diga."
 
     private val history = mutableListOf<Pair<String, String>>()
     private var historyLoaded = false
@@ -77,7 +81,7 @@ object GeminiClient {
         if (cleanMsg.isEmpty()) return ""
 
         val contents = JSONArray()
-        for ((role, text) in history.takeLast(10)) {
+        for ((role, text) in history.takeLast(20)) {
             contents.put(message(role, text))
         }
         contents.put(message("user", cleanMsg))
@@ -87,7 +91,7 @@ object GeminiClient {
         for (model in MODELS) {
             val genConfig = JSONObject().put("maxOutputTokens", 1024)
             if (model.startsWith("gemini-3")) {
-                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
             }
 
             val payload = JSONObject()
