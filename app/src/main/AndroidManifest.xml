@@ -8,11 +8,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application
+        <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
         android:label="Sexta-feira"
         android:usesCleartextTraffic="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/TemaSexta">
 
         <activity
             android:name=".MainActivity"
