@@ -29,6 +29,7 @@ class MainActivity : Activity() {
 
     private lateinit var statusPill: TextView
     private lateinit var toggleButton: Button
+    private lateinit var modeButton: Button
     private lateinit var voiceButton: Button
     private lateinit var chatContainer: LinearLayout
     private lateinit var chatScroll: ScrollView
@@ -53,7 +54,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 0, 0, 24)
+            setPadding(0, 0, 0, 20)
         }
 
         val title = TextView(this).apply {
@@ -76,30 +77,42 @@ class MainActivity : Activity() {
         val pillParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = 14 }
+        ).apply { topMargin = 12 }
 
         header.addView(title)
         header.addView(statusPill, pillParams)
 
-        val controlsRow = LinearLayout(this).apply {
+        val controlsRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 20)
+            setPadding(0, 0, 0, 10)
         }
 
         toggleButton = styledButton("Iniciar", "#0284C7", "#38BDF8") {
             if (SextaFeiraService.isRunning) stopServer() else checkPermissionsAndStart()
         }
+        modeButton = styledButton(modeLabel(), "#111C33", "#1E3A5F") {
+            toggleDeviceMode()
+        }
+
+        controlsRow1.addView(toggleButton, weightParams(8))
+        controlsRow1.addView(modeButton, weightParams(0))
+
+        val controlsRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 18)
+        }
+
         voiceButton = styledButton(voiceButtonLabel(), "#111C33", "#1E3A5F") {
             toggleVoiceGender()
         }
-        val keyButton = styledButton("Chave API", "#111C33", "#1E3A5F") {
-            showApiKeyDialog()
+        val configButton = styledButton("Configurar", "#111C33", "#1E3A5F") {
+            showConfigDialog()
         }
 
-        controlsRow.addView(toggleButton, weightParams(8))
-        controlsRow.addView(voiceButton, weightParams(8))
-        controlsRow.addView(keyButton, weightParams(0))
+        controlsRow2.addView(voiceButton, weightParams(8))
+        controlsRow2.addView(configButton, weightParams(0))
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -115,7 +128,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             0,
             1f
-        ).apply { bottomMargin = 18 }
+        ).apply { bottomMargin = 16 }
 
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -142,18 +155,19 @@ class MainActivity : Activity() {
         inputRow.addView(sendButton)
 
         val batteryLink = TextView(this).apply {
-            text = "Ajustar otimização de bateria (Não restrito)"
+            text = "Ajustar bateria (Não restrito)"
             textSize = 12f
             setTextColor(Color.parseColor("#64748B"))
             gravity = Gravity.CENTER
-            setPadding(0, 14, 0, 0)
+            setPadding(0, 12, 0, 0)
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
         }
 
         root.addView(header)
-        root.addView(controlsRow)
+        root.addView(controlsRow1)
+        root.addView(controlsRow2)
         root.addView(chatScroll, scrollParams)
         root.addView(inputRow)
         root.addView(batteryLink)
@@ -175,6 +189,22 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun prefs() = getSharedPreferences(SextaFeiraService.PREFS_NAME, Context.MODE_PRIVATE)
+    private fun currentMode() = prefs().getString(SextaFeiraService.KEY_MODE, "A57") ?: "A57"
+
+    private fun modeLabel(): String =
+        if (currentMode() == "M23") "Modo: M23 (Servidor)" else "Modo: A57 (Cliente)"
+
+    private fun toggleDeviceMode() {
+        if (SextaFeiraService.isRunning) {
+            Toast.makeText(this, "Pare o serviço antes de trocar o modo.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val next = if (currentMode() == "A57") "M23" else "A57"
+        prefs().edit().putString(SextaFeiraService.KEY_MODE, next).apply()
+        refreshUi()
+    }
+
     private fun roundedBox(fillHex: String, strokeHex: String, radius: Float): GradientDrawable {
         return GradientDrawable().apply {
             setColor(Color.parseColor(fillHex))
@@ -191,7 +221,7 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             background = roundedBox(fillHex, strokeHex, 28f)
-            setPadding(24, 18, 24, 18)
+            setPadding(20, 16, 20, 16)
             setOnClickListener { onClick() }
         }
     }
@@ -203,46 +233,101 @@ class MainActivity : Activity() {
     }
 
     private fun voiceButtonLabel(): String {
-        val g = getSharedPreferences(SextaFeiraService.PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(SextaFeiraService.KEY_VOICE_GENDER, "F") ?: "F"
+        val g = prefs().getString(SextaFeiraService.KEY_VOICE_GENDER, "F") ?: "F"
         return if (g == "M") "Voz: Masc" else "Voz: Fem"
     }
 
     private fun toggleVoiceGender() {
-        val prefs = getSharedPreferences(SextaFeiraService.PREFS_NAME, Context.MODE_PRIVATE)
-        val current = prefs.getString(SextaFeiraService.KEY_VOICE_GENDER, "F") ?: "F"
+        val current = prefs().getString(SextaFeiraService.KEY_VOICE_GENDER, "F") ?: "F"
         val next = if (current == "F") "M" else "F"
-        prefs.edit().putString(SextaFeiraService.KEY_VOICE_GENDER, next).apply()
+        prefs().edit().putString(SextaFeiraService.KEY_VOICE_GENDER, next).apply()
         voiceButton.text = voiceButtonLabel()
-        if (SextaFeiraService.isRunning) {
+        if (SextaFeiraService.isRunning && currentMode() == "A57") {
             val intent = Intent(this, SextaFeiraService::class.java).apply {
                 action = SextaFeiraService.ACTION_REFRESH_VOICE
             }
             startService(intent)
         }
-        Toast.makeText(this, "Voz alterada para ${if (next == "M") "Masculina" else "Feminina"}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Voz: ${if (next == "M") "Masculina" else "Feminina"}", Toast.LENGTH_SHORT).show()
     }
 
-    private fun showApiKeyDialog() {
-        val prefs = getSharedPreferences(SextaFeiraService.PREFS_NAME, Context.MODE_PRIVATE)
-        val currentKey = prefs.getString(SextaFeiraService.KEY_API, "") ?: ""
-
-        val field = EditText(this).apply {
-            hint = "Cole sua chave AIza..."
-            setText(currentKey)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+    private fun showConfigDialog() {
+        val isM23 = currentMode() == "M23"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 12)
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("Chave da Gemini API")
-            .setMessage("Salva apenas localmente neste aparelho.")
-            .setView(field)
-            .setPositiveButton("Salvar") { _, _ ->
-                prefs.edit().putString(SextaFeiraService.KEY_API, field.text.toString().trim()).apply()
-                Toast.makeText(this, "Chave salva com segurança!", Toast.LENGTH_SHORT).show()
+        val tokenField = EditText(this).apply {
+            hint = "Senha/Token privado (ex: rocha2026)"
+            setText(prefs().getString(SextaFeiraService.KEY_TOKEN, "") ?: "")
+        }
+
+        if (isM23) {
+            val keyField = EditText(this).apply {
+                hint = "Chave Gemini API (AQ...)"
+                setText(prefs().getString(SextaFeiraService.KEY_API, "") ?: "")
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
-            .setNegativeButton("Cancelar", null)
-            .show()
+            val ipHint = TextView(this).apply {
+                text = "IP deste M23 no Wi-Fi: ${LocalServer.getLocalIpAddress()}:8765"
+                setPadding(0, 16, 0, 8)
+            }
+            box.addView(keyField)
+            box.addView(tokenField)
+            box.addView(ipHint)
+
+            AlertDialog.Builder(this)
+                .setTitle("Configurar Servidor M23")
+                .setView(box)
+                .setPositiveButton("Salvar") { _, _ ->
+                    prefs().edit()
+                        .putString(SextaFeiraService.KEY_API, keyField.text.toString().trim())
+                        .putString(SextaFeiraService.KEY_TOKEN, tokenField.text.toString().trim())
+                        .apply()
+                    Toast.makeText(this, "Servidor M23 configurado!", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        } else {
+            val ipField = EditText(this).apply {
+                hint = "IP do M23 (ex: 192.168.1.50:8765)"
+                setText(prefs().getString(SextaFeiraService.KEY_SERVER_URL, "") ?: "")
+            }
+            val keyFallbackField = EditText(this).apply {
+                hint = "Chave API local (opcional se usar M23)"
+                setText(prefs().getString(SextaFeiraService.KEY_API, "") ?: "")
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            box.addView(ipField)
+            box.addView(tokenField)
+            box.addView(keyFallbackField)
+
+            AlertDialog.Builder(this)
+                .setTitle("Configurar Cliente A57")
+                .setView(box)
+                .setPositiveButton("Salvar") { _, _ ->
+                    val url = ipField.text.toString().trim()
+                    val tok = tokenField.text.toString().trim()
+                    prefs().edit()
+                        .putString(SextaFeiraService.KEY_SERVER_URL, url)
+                        .putString(SextaFeiraService.KEY_TOKEN, tok)
+                        .putString(SextaFeiraService.KEY_API, keyFallbackField.text.toString().trim())
+                        .apply()
+                    if (url.isNotEmpty()) {
+                        networkExecutor.execute {
+                            val res = SextaFeiraService.testM23Connection(url, tok)
+                            runOnUiThread {
+                                Toast.makeText(this, res, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } else {
+                        Toast.makeText(this, "Configuração salva!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        }
     }
 
     private fun sendTypedMessage() {
@@ -251,17 +336,14 @@ class MainActivity : Activity() {
         inputEdit.setText("")
 
         SextaFeiraService.addMessage(true, msg)
-        val apiKey = getSharedPreferences(SextaFeiraService.PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(SextaFeiraService.KEY_API, "") ?: ""
-
         sendButton.isEnabled = false
         networkExecutor.execute {
-            val reply = GeminiClient.ask(apiKey, msg)
+            val reply = SextaFeiraService.askBrain(this, msg)
             runOnUiThread {
                 sendButton.isEnabled = true
                 if (reply.isNotBlank()) {
                     SextaFeiraService.addMessage(false, reply)
-                    if (SextaFeiraService.isRunning) {
+                    if (SextaFeiraService.isRunning && currentMode() == "A57") {
                         val speakIntent = Intent(this, SextaFeiraService::class.java).apply {
                             action = SextaFeiraService.ACTION_SPEAK
                             putExtra(SextaFeiraService.EXTRA_TEXT, reply)
@@ -276,6 +358,7 @@ class MainActivity : Activity() {
     private fun refreshUi() {
         statusPill.text = "● ${SextaFeiraService.statusLabel}"
         toggleButton.text = if (SextaFeiraService.isRunning) "Parar" else "Iniciar"
+        modeButton.text = modeLabel()
         voiceButton.text = voiceButtonLabel()
 
         chatContainer.removeAllViews()
@@ -284,8 +367,13 @@ class MainActivity : Activity() {
         }
 
         if (messages.isEmpty()) {
+            val welcomeText = if (currentMode() == "M23") {
+                "Modo Servidor M23.\n\n1. Toque em 'Configurar' e informe sua Chave API + uma Senha.\n2. Toque em 'Iniciar' e anote o IP que aparecer no topo."
+            } else {
+                "Modo Cliente A57.\n\n1. Toque em 'Configurar' e informe o IP do M23 + a mesma Senha.\n2. Toque em 'Iniciar' e diga \"Sexta-feira\"."
+            }
             val welcome = TextView(this).apply {
-                text = "Pronta, Rocha.\n\n1. Toque em 'Chave API' e cole sua chave.\n2. Toque em 'Iniciar' e diga \"Sexta-feira\" — ou escreva abaixo."
+                text = welcomeText
                 textSize = 14f
                 setTextColor(Color.parseColor("#94A3B8"))
                 gravity = Gravity.CENTER
@@ -320,7 +408,10 @@ class MainActivity : Activity() {
     }
 
     private fun requiredPermissions(): Array<String> {
-        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        val perms = mutableListOf<String>()
+        if (currentMode() == "A57") {
+            perms.add(Manifest.permission.RECORD_AUDIO)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -348,7 +439,7 @@ class MainActivity : Activity() {
             val allGranted = grantResults.isNotEmpty() &&
                 grantResults.all { it == PackageManager.PERMISSION_GRANTED }
             if (allGranted) startServer()
-            else Toast.makeText(this, "Permissões de microfone e notificação são obrigatórias.", Toast.LENGTH_LONG).show()
+            else Toast.makeText(this, "Permissões necessárias foram recusadas.", Toast.LENGTH_LONG).show()
         }
     }
 
