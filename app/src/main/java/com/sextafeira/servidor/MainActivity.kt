@@ -46,7 +46,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_PERMISSIONS = 100
 
-        // Chaves extras para Multi-API e Personalidade (prontas para a próxima etapa)
         const val KEY_AI_PROVIDER = "ai_provider"
         const val KEY_AI_FALLBACK = "ai_auto_fallback"
         const val KEY_PERSONALITY_STYLE = "personality_style"
@@ -84,7 +83,6 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
-        // --- TOP BAR MINIMALISTA (Logo no canto + Status + Ações) ---
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -156,7 +154,6 @@ class MainActivity : Activity() {
         topBar.addView(toggleButton)
         topBar.addView(settingsButton)
 
-        // Linha divisória sutil
         val divider = View(this).apply {
             setBackgroundColor(Color.parseColor("#26262B"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
@@ -164,7 +161,6 @@ class MainActivity : Activity() {
             }
         }
 
-        // --- ÁREA DO CHAT (Estilo Claude) ---
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
@@ -181,7 +177,6 @@ class MainActivity : Activity() {
             1f
         )
 
-        // --- BARRA DE ENTRADA FLUTUANTE ---
         val inputCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
@@ -345,7 +340,6 @@ class MainActivity : Activity() {
         }
         scroll.addView(box)
 
-        // 1. GERAL
         box.addView(sectionTitle("Dispositivo e Voz"))
 
         lateinit var modeRow: LinearLayout
@@ -371,7 +365,6 @@ class MainActivity : Activity() {
         }
         box.addView(voiceRow)
 
-        // 2. INTELIGÊNCIA E PERSONALIDADE
         box.addView(sectionTitle("Modelo de IA e Personalidade"))
 
         lateinit var providerRow: LinearLayout
@@ -411,7 +404,6 @@ class MainActivity : Activity() {
         }
         box.addView(personalityRow)
 
-        // 3. CONEXÃO A57 <-> M23
         box.addView(sectionTitle("Servidor Local (Wi-Fi)"))
 
         val ipField = darkInput(
@@ -433,7 +425,6 @@ class MainActivity : Activity() {
         box.addView(tokenField)
         box.addView(localIpInfo)
 
-        // 4. CHAVES DE API (salvas só localmente neste aparelho)
         box.addView(sectionTitle("Chaves de API (locais)"))
 
         val geminiKey = darkInput("Chave Gemini (Google)", prefs().getString(SextaFeiraService.KEY_API, "") ?: "", true)
@@ -448,7 +439,6 @@ class MainActivity : Activity() {
         box.addView(grokKey)
         box.addView(claudeKey)
 
-        // 5. SISTEMA
         box.addView(sectionTitle("Sistema"))
 
         val batteryBtn = Button(this).apply {
@@ -708,7 +698,6 @@ class MainActivity : Activity() {
         refreshUi()
     }
 
-    // Desenho vetorial do logo da Sexta-feira (anéis concêntricos)
     private class LogoView(context: Context) : View(context) {
         private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
