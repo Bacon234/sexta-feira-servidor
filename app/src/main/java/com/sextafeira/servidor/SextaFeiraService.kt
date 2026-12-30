@@ -69,19 +69,33 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
             uiHandler.post { onUiUpdate?.invoke() }
         }
 
+        fun readAiConfig(context: Context): GeminiClient.AiConfig {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return GeminiClient.AiConfig(
+                provider = prefs.getString(MainActivity.KEY_AI_PROVIDER, "gemini") ?: "gemini",
+                autoFallback = prefs.getBoolean(MainActivity.KEY_AI_FALLBACK, true),
+                personality = prefs.getString(MainActivity.KEY_PERSONALITY_STYLE, "natural") ?: "natural",
+                geminiKey = prefs.getString(KEY_API, "") ?: "",
+                agnesKey = prefs.getString(MainActivity.KEY_API_AGNES, "") ?: "",
+                nvidiaKey = prefs.getString(MainActivity.KEY_API_NVIDIA, "") ?: "",
+                grokKey = prefs.getString(MainActivity.KEY_API_GROK, "") ?: "",
+                claudeKey = prefs.getString(MainActivity.KEY_API_CLAUDE, "") ?: ""
+            )
+        }
+
         fun askBrain(context: Context, userMessage: String): String {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val mode = prefs.getString(KEY_MODE, "A57") ?: "A57"
             val serverUrl = (prefs.getString(KEY_SERVER_URL, "") ?: "").trim()
             val token = (prefs.getString(KEY_TOKEN, "") ?: "").trim()
+            val config = readAiConfig(context)
 
             if (mode == "A57" && serverUrl.isNotEmpty()) {
-                return askRemoteM23(serverUrl, token, userMessage)
+                return askRemoteM23(serverUrl, token, userMessage, config.provider, config.personality)
             }
 
-            val apiKey = prefs.getString(KEY_API, "") ?: ""
             val historyFile = File(context.filesDir, "sexta_feira_history.json")
-            return GeminiClient.ask(apiKey, userMessage, historyFile)
+            return GeminiClient.askMulti(config, userMessage, historyFile)
         }
 
         fun testM23Connection(serverUrl: String, token: String): String {
@@ -114,18 +128,28 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
             }
         }
 
-        private fun askRemoteM23(serverUrl: String, token: String, message: String): String {
+        private fun askRemoteM23(
+            serverUrl: String,
+            token: String,
+            message: String,
+            provider: String,
+            personality: String
+        ): String {
             val base = normalizeUrl(serverUrl)
             return try {
                 val conn = (URL("$base/ask").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 8000
-                    readTimeout = 25000
+                    readTimeout = 30000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     if (token.isNotEmpty()) setRequestProperty("X-SextaFeira-Token", token)
                 }
-                val body = JSONObject().put("message", message).toString()
+                val body = JSONObject()
+                    .put("message", message)
+                    .put("provider", provider)
+                    .put("personality", personality)
+                    .toString()
                 OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
 
                 val code = conn.responseCode
@@ -259,7 +283,8 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
             apiKeyProvider = { prefs.getString(KEY_API, "") ?: "" },
             tokenProvider = { prefs.getString(KEY_TOKEN, "") ?: "" },
             historyFile = historyFile,
-            onLog = { msg -> addMessage(false, msg) }
+            onLog = { msg -> addMessage(false, msg) },
+            configProvider = { readAiConfig(this) }
         )
         localServer?.start()
         val ip = LocalServer.getLocalIpAddress()
@@ -402,7 +427,7 @@ class SextaFeiraService : Service(), RecognitionListener, TextToSpeech.OnInitLis
         if (lower == "encerrar" || lower == "tchau" || lower == "obrigado" || lower == "obrigada") {
             mode = Mode.PROCESSING
             speechService?.setPause(true)
-            val bye = "Certo, Rocha. Estarei por aqui."
+            val bye = "Certo. Estarei por aqui."
             addMessage(true, spoken)
             addMessage(false, bye)
             tts?.speak(bye, TextToSpeech.QUEUE_FLUSH, null, "goodbye")
