@@ -12,10 +12,11 @@ import java.util.concurrent.Executors
 
 class LocalServer(
     private val port: Int = 8765,
-    private val apiKeyProvider: () -> String,
+    private val apiKeyProvider: () -> String = { "" },
     private val tokenProvider: () -> String,
     private val historyFile: File,
-    private val onLog: (String) -> Unit
+    private val onLog: (String) -> Unit,
+    private val configProvider: (() -> GeminiClient.AiConfig)? = null
 ) {
 
     @Volatile private var running = false
@@ -47,7 +48,7 @@ class LocalServer(
 
     private fun handleClient(socket: Socket) {
         socket.use { s ->
-            s.soTimeout = 25000
+            s.soTimeout = 30000
             val input = BufferedInputStream(s.getInputStream())
             val output = s.getOutputStream()
 
@@ -99,19 +100,26 @@ class LocalServer(
                     readTotal += r
                 }
                 val bodyStr = String(bodyBuf, 0, readTotal, Charsets.UTF_8)
-                val msg = try {
-                    JSONObject(bodyStr).optString("message", "").trim()
-                } catch (_: Exception) {
-                    ""
-                }
+                val reqJson = try { JSONObject(bodyStr) } catch (_: Exception) { JSONObject() }
+                val msg = reqJson.optString("message", "").trim()
+                val reqProvider = reqJson.optString("provider", "").trim()
+                val reqPersonality = reqJson.optString("personality", "").trim()
 
                 if (msg.isEmpty()) {
                     sendJson(output, 400, JSONObject().put("error", "Mensagem vazia"))
                     return
                 }
 
-                onLog("A57 perguntou: $msg")
-                val reply = GeminiClient.ask(apiKeyProvider(), msg, historyFile)
+                val baseConfig = configProvider?.invoke()
+                    ?: GeminiClient.AiConfig(geminiKey = apiKeyProvider())
+
+                val effectiveConfig = baseConfig.copy(
+                    provider = if (reqProvider.isNotEmpty()) reqProvider else baseConfig.provider,
+                    personality = if (reqPersonality.isNotEmpty()) reqPersonality else baseConfig.personality
+                )
+
+                onLog("A57 perguntou (${effectiveConfig.provider}): $msg")
+                val reply = GeminiClient.askMulti(effectiveConfig, msg, historyFile)
                 onLog("M23 respondeu ao A57.")
                 sendJson(output, 200, JSONObject().put("reply", reply))
                 return
